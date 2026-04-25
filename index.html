@@ -1,0 +1,605 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>直动偏置滚子从动件盘形凸轮机构设计</title>
+    <script src="https://cdn.tailwindcss.com"></script>
+    <script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
+    <style>
+        /* 自定义滚动条美化 */
+        ::-webkit-scrollbar { width: 8px; }
+        ::-webkit-scrollbar-track { background: #f1f1f1; border-radius: 4px; }
+        ::-webkit-scrollbar-thumb { background: #c1c1c1; border-radius: 4px; }
+        ::-webkit-scrollbar-thumb:hover { background: #a8a8a8; }
+        
+        input[type=number], select {
+            transition: all 0.2s;
+        }
+        input[type=number]:focus, select:focus {
+            outline: none;
+            border-color: #3b82f6;
+            box-shadow: 0 0 0 3px rgba(59, 130, 246, 0.3);
+        }
+
+        /* 模态框动画 */
+        .modal-enter { opacity: 0; transform: scale(0.95); }
+        .modal-enter-active { opacity: 1; transform: scale(1); transition: all 0.2s ease-out; }
+        .modal-leave { opacity: 1; transform: scale(1); }
+        .modal-leave-active { opacity: 0; transform: scale(0.95); transition: all 0.2s ease-in; }
+        
+        /* AI 加载动画 */
+        .loader {
+            border: 3px solid #f3f3f3; border-top: 3px solid #3b82f6; border-radius: 50%;
+            width: 20px; height: 20px; animation: spin 1s linear infinite; display: inline-block; vertical-align: middle;
+        }
+        @keyframes spin { 0% { transform: rotate(0deg); } 100% { transform: rotate(360deg); } }
+        
+        .loader-small {
+            border: 2px solid #e2e8f0; border-top: 2px solid #6366f1; border-radius: 50%;
+            width: 14px; height: 14px; animation: spin 1s linear infinite; display: inline-block; vertical-align: middle;
+        }
+    </style>
+</head>
+<body class="bg-gray-100 text-gray-800 font-sans h-screen flex flex-col md:flex-row overflow-hidden relative">
+
+    <!-- 左侧参数设置侧边栏 -->
+    <div class="w-full md:w-80 bg-white shadow-xl flex flex-col h-full z-10 flex-shrink-0">
+        <div class="p-4 bg-blue-600 text-white shadow-md relative overflow-hidden">
+            <h1 class="text-xl font-bold tracking-wide relative z-10">盘形凸轮设计系统</h1>
+            <p class="text-xs text-blue-200 mt-1 relative z-10">直动偏置滚子从动件</p>
+            <!-- 装饰 -->
+            <div class="absolute -right-4 -top-4 w-16 h-16 bg-blue-500 rounded-full opacity-50"></div>
+        </div>
+        
+        <div class="p-5 flex-1 overflow-y-auto">
+            <div id="error-msg" class="hidden bg-red-100 border border-red-400 text-red-700 px-3 py-2 rounded mb-4 text-sm">
+            </div>
+
+            <!-- 几何参数 -->
+            <div class="mb-6">
+                <h2 class="text-sm font-bold text-gray-400 uppercase tracking-wider mb-3 border-b pb-1">几何参数 (mm)</h2>
+                <div class="grid grid-cols-2 gap-3">
+                    <div>
+                        <label class="block text-xs font-semibold mb-1">基圆半径 r₀</label>
+                        <input type="number" id="r0" value="50" class="w-full border rounded px-2 py-1.5 text-sm bg-gray-50 focus:bg-white">
+                    </div>
+                    <div>
+                        <label class="block text-xs font-semibold mb-1">滚子半径 rᵣ</label>
+                        <input type="number" id="rr" value="10" class="w-full border rounded px-2 py-1.5 text-sm bg-gray-50 focus:bg-white">
+                    </div>
+                    <div>
+                        <label class="block text-xs font-semibold mb-1">偏置距 e</label>
+                        <input type="number" id="e" value="15" class="w-full border rounded px-2 py-1.5 text-sm bg-gray-50 focus:bg-white">
+                    </div>
+                    <div>
+                        <label class="block text-xs font-semibold mb-1">推程行程 h</label>
+                        <input type="number" id="h" value="30" class="w-full border rounded px-2 py-1.5 text-sm bg-gray-50 focus:bg-white">
+                    </div>
+                </div>
+            </div>
+
+            <!-- 运动参数 -->
+            <div class="mb-6">
+                <h2 class="text-sm font-bold text-gray-400 uppercase tracking-wider mb-3 border-b pb-1">运动参数</h2>
+                <div class="grid grid-cols-2 gap-3 mb-3">
+                    <div>
+                        <label class="block text-xs font-semibold mb-1">凸轮转速 ω (rad/s)</label>
+                        <input type="number" id="omega" value="10" class="w-full border rounded px-2 py-1.5 text-sm bg-gray-50 focus:bg-white">
+                    </div>
+                    <div>
+                        <label class="block text-xs font-semibold mb-1">凸轮转向</label>
+                        <select id="dir" class="w-full border rounded px-2 py-1.5 text-sm bg-gray-50 focus:bg-white">
+                            <option value="1">逆时针 (CCW)</option>
+                            <option value="-1">顺时针 (CW)</option>
+                        </select>
+                    </div>
+                </div>
+                
+                <div class="grid grid-cols-2 gap-3">
+                    <div>
+                        <label class="block text-xs font-semibold mb-1">推程角 Φ (°)</label>
+                        <input type="number" id="phi" value="120" class="w-full border rounded px-2 py-1.5 text-sm bg-gray-50 focus:bg-white">
+                    </div>
+                    <div>
+                        <label class="block text-xs font-semibold mb-1">推程运动规律</label>
+                        <select id="law_rise" class="w-full border rounded px-2 py-1.5 text-sm bg-gray-50 focus:bg-white">
+                            <option value="harmonic">简谐 (余弦加速度)</option>
+                            <option value="cycloidal">摆线 (正弦加速度)</option>
+                            <option value="poly345">3-4-5 多项式</option>
+                            <option value="constant">等速运动</option>
+                        </select>
+                    </div>
+                    
+                    <div>
+                        <label class="block text-xs font-semibold mb-1">远休止角 Φₛ (°)</label>
+                        <input type="number" id="phis" value="30" class="w-full border rounded px-2 py-1.5 text-sm bg-gray-50 focus:bg-white">
+                    </div>
+                    <div><!-- 占位 --></div>
+
+                    <div>
+                        <label class="block text-xs font-semibold mb-1">回程角 Φ' (°)</label>
+                        <input type="number" id="phip" value="100" class="w-full border rounded px-2 py-1.5 text-sm bg-gray-50 focus:bg-white">
+                    </div>
+                    <div>
+                        <label class="block text-xs font-semibold mb-1">回程运动规律</label>
+                        <select id="law_return" class="w-full border rounded px-2 py-1.5 text-sm bg-gray-50 focus:bg-white">
+                            <option value="cycloidal">摆线 (正弦加速度)</option>
+                            <option value="harmonic">简谐 (余弦加速度)</option>
+                            <option value="poly345">3-4-5 多项式</option>
+                            <option value="constant">等速运动</option>
+                        </select>
+                    </div>
+
+                    <div>
+                        <label class="block text-xs font-semibold text-gray-500 mb-1">近休止角 Φ'ₛ (°)</label>
+                        <input type="number" id="phips" readonly class="w-full border rounded px-2 py-1.5 text-sm bg-gray-200 text-gray-600 cursor-not-allowed">
+                    </div>
+                </div>
+            </div>
+            
+        </div>
+        <div class="p-4 bg-gray-50 border-t flex flex-col gap-2">
+            <button id="btn-update" class="w-full bg-blue-600 hover:bg-blue-700 text-white font-bold py-2 px-4 rounded shadow transition">
+                生成 / 更新计算
+            </button>
+            <button id="btn-open-ai" class="w-full bg-gradient-to-r from-purple-500 to-indigo-600 hover:from-purple-600 hover:to-indigo-700 text-white font-bold py-2 px-4 rounded shadow transition flex justify-center items-center gap-1 relative overflow-hidden group">
+                <span class="absolute inset-0 w-full h-full bg-white opacity-20 transform -skew-x-12 -translate-x-full group-hover:animate-[shine_1.5s_ease-out_infinite]"></span>
+                <span class="relative">✨ AI 工程助手 (新)</span>
+            </button>
+        </div>
+    </div>
+
+    <!-- 右侧内容展示区 -->
+    <div class="flex-1 flex flex-col h-full overflow-y-auto p-4 gap-4">
+        
+        <!-- 上部：凸轮轮廓可视化 -->
+        <div class="bg-white rounded-lg shadow-md p-4 flex-1 min-h-[400px] flex flex-col">
+            <h2 class="text-lg font-bold text-gray-700 mb-2 border-b pb-2 flex justify-between items-center">
+                凸轮廓线生成结果
+                <div class="text-xs font-normal text-gray-500 flex gap-4">
+                    <span class="flex items-center"><span class="w-3 h-3 rounded-full bg-blue-500 mr-1"></span> 理论廓线</span>
+                    <span class="flex items-center"><span class="w-3 h-3 rounded-full bg-black mr-1"></span> 实际廓线</span>
+                    <span class="flex items-center"><span class="w-3 h-3 rounded-full border border-dashed border-gray-400 mr-1"></span> 基圆/偏置圆</span>
+                </div>
+            </h2>
+            <div class="flex-1 relative w-full h-full bg-gray-50 rounded border border-gray-200 flex justify-center items-center overflow-hidden">
+                <canvas id="camCanvas"></canvas>
+            </div>
+        </div>
+
+        <!-- 下部：运动学曲线 -->
+        <div class="bg-white rounded-lg shadow-md p-4 flex-none h-[600px] flex flex-col">
+            <h2 class="text-lg font-bold text-gray-700 mb-2 border-b pb-2">从动件运动学曲线</h2>
+            <div class="flex-1 overflow-y-auto pr-2 grid grid-cols-1 gap-6">
+                <div class="h-[180px] w-full relative"><canvas id="chartS"></canvas></div>
+                <div class="h-[180px] w-full relative"><canvas id="chartV"></canvas></div>
+                <div class="h-[180px] w-full relative"><canvas id="chartA"></canvas></div>
+            </div>
+        </div>
+
+    </div>
+
+    <!-- AI 助手模态框 -->
+    <div id="ai-modal" class="fixed inset-0 z-50 flex items-center justify-center bg-black bg-opacity-50 hidden">
+        <div class="bg-white rounded-xl shadow-2xl w-11/12 max-w-4xl flex flex-col overflow-hidden transition-all transform modal-enter h-[85vh]" id="ai-modal-content">
+            
+            <div class="bg-gradient-to-r from-purple-600 to-indigo-600 p-4 flex justify-between items-center text-white flex-shrink-0">
+                <h3 class="text-lg font-bold flex items-center gap-2">✨ Gemini 智能工程助手</h3>
+                <button id="btn-close-ai" class="text-white hover:text-gray-200 focus:outline-none">
+                    <svg class="w-6 h-6" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M6 18L18 6M6 6l12 12"></path></svg>
+                </button>
+            </div>
+            
+            <div class="p-6 flex-1 overflow-y-auto grid grid-cols-1 md:grid-cols-2 gap-6 bg-gray-50">
+                
+                <!-- 左列：输入与评估 -->
+                <div class="flex flex-col gap-6">
+                    <!-- 功能区 1：场景参数推荐 -->
+                    <div class="bg-white p-5 rounded-xl shadow-sm border border-purple-100 relative">
+                        <div class="absolute top-0 left-0 w-1 h-full bg-purple-500 rounded-l-xl"></div>
+                        <h4 class="font-bold text-purple-800 mb-2 flex items-center gap-1 text-lg">🎯 基于场景智能生成参数</h4>
+                        <p class="text-xs text-gray-500 mb-3">告诉AI你要设计的设备应用场景（如：高速冲床、低速重载起重机）。</p>
+                        <div class="flex gap-2">
+                            <input type="text" id="ai-scenario-input" placeholder="例如：用于每分钟500转的高速包装机..." class="flex-1 border border-gray-300 rounded-lg px-3 py-2 text-sm focus:border-purple-400 focus:ring-1 focus:ring-purple-400 outline-none transition">
+                            <button id="btn-ai-generate" class="bg-purple-600 hover:bg-purple-700 text-white px-4 py-2 rounded-lg text-sm font-semibold transition whitespace-nowrap shadow-md">
+                                ✨ 智能推荐
+                            </button>
+                        </div>
+                        <div id="ai-recommend-result" class="mt-3 hidden bg-purple-50 p-3 rounded-lg border border-purple-100 text-sm text-gray-700"></div>
+                    </div>
+
+                    <!-- 功能区 2：工程分析评估 (包含语音播报) -->
+                    <div class="bg-white p-5 rounded-xl shadow-sm border border-indigo-100 relative flex-1 flex flex-col">
+                        <div class="absolute top-0 left-0 w-1 h-full bg-indigo-500 rounded-l-xl"></div>
+                        <h4 class="font-bold text-indigo-800 mb-2 flex items-center gap-1 text-lg">📊 动力学评估及语音播报</h4>
+                        <p class="text-xs text-gray-500 mb-3">读取当前参数，分析刚性/柔性冲击，并支持 AI 专家语音朗读。</p>
+                        <button id="btn-ai-evaluate" class="w-full bg-indigo-600 hover:bg-indigo-700 text-white px-4 py-2 rounded-lg text-sm font-semibold transition shadow-md flex justify-center items-center gap-2 mb-3">
+                            <span>✨ 一键评估当前设计方案</span>
+                        </button>
+                        
+                        <!-- 评估结果与TTS控制区 -->
+                        <div id="ai-eval-container" class="hidden flex-1 flex flex-col">
+                            <div class="flex justify-between items-center mb-2 bg-indigo-50 px-3 py-2 rounded-lg border border-indigo-100">
+                                <span class="text-xs font-semibold text-indigo-700">专家评估报告</span>
+                                <button id="btn-tts-play" class="text-indigo-600 hover:text-indigo-800 bg-white border border-indigo-200 hover:border-indigo-400 px-3 py-1 rounded shadow-sm text-xs font-bold flex items-center gap-1 transition">
+                                    <svg class="w-4 h-4" fill="currentColor" viewBox="0 0 20 20"><path fill-rule="evenodd" d="M10 18a8 8 0 100-16 8 8 0 000 16zM9.555 7.168A1 1 0 008 8v4a1 1 0 001.555.832l3-2a1 1 0 000-1.664l-3-2z" clip-rule="evenodd"></path></svg>
+                                    <span>🗣️ 语音播报</span>
+                                </button>
+                                <audio id="tts-audio-player" class="hidden"></audio>
+                            </div>
+                            <div id="ai-evaluate-result" class="flex-1 bg-gray-50 p-4 rounded-lg border border-gray-200 text-sm text-gray-700 leading-relaxed whitespace-pre-wrap overflow-y-auto min-h-[100px]"></div>
+                        </div>
+                    </div>
+                </div>
+
+                <!-- 右列：制造与加工工艺 -->
+                <div class="bg-white p-5 rounded-xl shadow-sm border border-emerald-100 relative h-full flex flex-col">
+                    <div class="absolute top-0 left-0 w-1 h-full bg-emerald-500 rounded-l-xl"></div>
+                    <h4 class="font-bold text-emerald-800 mb-2 flex items-center gap-1 text-lg">🛠️ 材料与制造工艺推荐</h4>
+                    <p class="text-xs text-gray-500 mb-4">基于生成的凸轮廓线特性（基圆、行程、可能的最大曲率），智能推荐最合适的加工工艺及热处理方案。</p>
+                    
+                    <button id="btn-ai-manufacture" class="w-full bg-emerald-600 hover:bg-emerald-700 text-white px-4 py-2 rounded-lg text-sm font-semibold transition shadow-md flex justify-center items-center gap-2 mb-4">
+                        <span>✨ 生成工艺卡片</span>
+                    </button>
+
+                    <div id="ai-manufacture-result" class="hidden flex-1 bg-emerald-50 p-4 rounded-lg border border-emerald-100 text-sm text-gray-800 leading-relaxed overflow-y-auto markdown-body">
+                        <!-- 工艺结果插入处 -->
+                    </div>
+                </div>
+
+            </div>
+        </div>
+    </div>
+
+    <script>
+        // 添加一个自定义的 shine 动画给按钮
+        const styleSheet = document.createElement("style");
+        styleSheet.innerText = `
+            @keyframes shine {
+                0% { transform: translateX(-100%) skewX(-12deg); }
+                100% { transform: translateX(200%) skewX(-12deg); }
+            }
+        `;
+        document.head.appendChild(styleSheet);
+
+        // API 设置
+        const apiKey = "AIzaSyBQ7gtMz9GrVNbgFDOgXCXC9LRBH33cxsk"; // Gemini API 运行时由环境提供
+        const textModelUrl = `https://generativelanguage.googleapis.com/v1beta/models/gemini-2.5-flash-preview-09-2025:generateContent?key=${apiKey}`;
+        const ttsModelUrl = `https://generativelanguage.googleapis.com/v1beta/models/gemini-2.5-flash-preview-tts:generateContent?key=${apiKey}`;
+
+        // Chart 实例缓存
+        let chartSInstance = null, chartVInstance = null, chartAInstance = null;
+
+        // DOM 元素
+        const inputs = {
+            r0: document.getElementById('r0'), rr: document.getElementById('rr'), e: document.getElementById('e'), h: document.getElementById('h'),
+            omega: document.getElementById('omega'), dir: document.getElementById('dir'),
+            phi: document.getElementById('phi'), phis: document.getElementById('phis'), phip: document.getElementById('phip'), phips: document.getElementById('phips'),
+            lawRise: document.getElementById('law_rise'), lawReturn: document.getElementById('law_return')
+        };
+        const errorMsg = document.getElementById('error-msg');
+        const camCanvas = document.getElementById('camCanvas');
+        const ctx = camCanvas.getContext('2d');
+
+        // AI DOM 元素
+        const aiModal = document.getElementById('ai-modal');
+        const aiModalContent = document.getElementById('ai-modal-content');
+        const btnOpenAi = document.getElementById('btn-open-ai');
+        const btnCloseAi = document.getElementById('btn-close-ai');
+        
+        const btnAiGenerate = document.getElementById('btn-ai-generate');
+        const aiScenarioInput = document.getElementById('ai-scenario-input');
+        const aiRecommendResult = document.getElementById('ai-recommend-result');
+        
+        const btnAiEvaluate = document.getElementById('btn-ai-evaluate');
+        const aiEvalContainer = document.getElementById('ai-eval-container');
+        const aiEvaluateResult = document.getElementById('ai-evaluate-result');
+        
+        const btnAiManufacture = document.getElementById('btn-ai-manufacture');
+        const aiManufactureResult = document.getElementById('ai-manufacture-result');
+
+        const btnTtsPlay = document.getElementById('btn-tts-play');
+        const ttsAudioPlayer = document.getElementById('tts-audio-player');
+
+        // 运动规律库
+        const motionLaws = {
+            constant: { name: "等速运动", rise: (x) => [x, 1, 0], return: (x) => [1 - x, -1, 0] },
+            harmonic: { name: "简谐 (余弦加速度)", rise: (x) => [0.5 * (1 - Math.cos(Math.PI * x)), 0.5 * Math.PI * Math.sin(Math.PI * x), 0.5 * Math.PI * Math.PI * Math.cos(Math.PI * x)], return: (x) => [0.5 * (1 + Math.cos(Math.PI * x)), -0.5 * Math.PI * Math.sin(Math.PI * x), -0.5 * Math.PI * Math.PI * Math.cos(Math.PI * x)] },
+            cycloidal: { name: "摆线 (正弦加速度)", rise: (x) => [x - (1 / (2 * Math.PI)) * Math.sin(2 * Math.PI * x), 1 - Math.cos(2 * Math.PI * x), 2 * Math.PI * Math.sin(2 * Math.PI * x)], return: (x) => [1 - x + (1 / (2 * Math.PI)) * Math.sin(2 * Math.PI * x), -1 + Math.cos(2 * Math.PI * x), -2 * Math.PI * Math.sin(2 * Math.PI * x)] },
+            poly345: { name: "3-4-5 多项式", rise: (x) => [10 * Math.pow(x, 3) - 15 * Math.pow(x, 4) + 6 * Math.pow(x, 5), 30 * Math.pow(x, 2) - 60 * Math.pow(x, 3) + 30 * Math.pow(x, 4), 60 * x - 180 * Math.pow(x, 2) + 120 * Math.pow(x, 3)], return: (x) => [1 - (10 * Math.pow(x, 3) - 15 * Math.pow(x, 4) + 6 * Math.pow(x, 5)), -(30 * Math.pow(x, 2) - 60 * Math.pow(x, 3) + 30 * Math.pow(x, 4)), -(60 * x - 180 * Math.pow(x, 2) + 120 * Math.pow(x, 3))] }
+        };
+
+        function showError(msg) {
+            if (msg) { errorMsg.innerText = msg; errorMsg.classList.remove('hidden'); } 
+            else { errorMsg.classList.add('hidden'); }
+        }
+
+        const updatePhips = () => {
+            let phi = parseFloat(inputs.phi.value) || 0; let phis = parseFloat(inputs.phis.value) || 0; let phip = parseFloat(inputs.phip.value) || 0;
+            inputs.phips.value = (360 - phi - phis - phip).toFixed(1);
+        };
+
+        function init() {
+            Object.values(inputs).forEach(input => input.addEventListener('input', updatePhips));
+            document.getElementById('btn-update').addEventListener('click', calculateAndRender);
+            window.addEventListener('resize', () => { if(window.lastData) drawCam(window.lastData); });
+
+            btnOpenAi.addEventListener('click', () => {
+                aiModal.classList.remove('hidden');
+                aiModalContent.classList.remove('modal-leave-active');
+                aiModalContent.classList.add('modal-enter-active');
+            });
+            btnCloseAi.addEventListener('click', () => {
+                aiModalContent.classList.remove('modal-enter-active');
+                aiModalContent.classList.add('modal-leave-active');
+                ttsAudioPlayer.pause(); // 关闭时停止语音
+                setTimeout(() => aiModal.classList.add('hidden'), 200);
+            });
+
+            btnAiGenerate.addEventListener('click', handleAiRecommend);
+            btnAiEvaluate.addEventListener('click', handleAiEvaluate);
+            btnAiManufacture.addEventListener('click', handleAiManufacture);
+            btnTtsPlay.addEventListener('click', handleTTSPlay);
+
+            updatePhips(); calculateAndRender();
+        }
+
+        function calculateAndRender() {
+            showError(''); 
+            const r0 = parseFloat(inputs.r0.value), rr = parseFloat(inputs.rr.value), e = parseFloat(inputs.e.value), h = parseFloat(inputs.h.value), omega = parseFloat(inputs.omega.value), dir = parseInt(inputs.dir.value); 
+            const phi = parseFloat(inputs.phi.value), phis = parseFloat(inputs.phis.value), phip = parseFloat(inputs.phip.value), phips = parseFloat(inputs.phips.value);
+
+            if (Math.abs(e) >= r0) return showError('几何冲突：偏置距 |e| 必须小于基圆半径 r₀！');
+            if (phips < 0) return showError('角度错误：推程、远休止、回程角之和不能超过 360°！');
+            if (omega <= 0) return showError('参数错误：角速度 ω 必须大于 0！');
+
+            const s0 = Math.sqrt(r0 * r0 - e * e);
+            const lawR = motionLaws[inputs.lawRise.value].rise, lawRet = motionLaws[inputs.lawReturn.value].return;
+            const N = 720, dDelta = 360 / N;
+
+            let data = { deltaDeg: [], s: [], v: [], a: [], xt: [], yt: [], xa: [], ya: [], r0, rr, e, s0, dir, maxV: 0, maxA: 0 };
+
+            for (let i = 0; i <= N; i++) {
+                let deg = Math.min(i * dDelta, 360); data.deltaDeg.push(deg);
+                let rad = deg * Math.PI / 180, s_val = 0, v_val = 0, a_val = 0;
+
+                if (deg <= phi) {
+                    let res = lawR(deg / phi), phi_rad = phi * Math.PI / 180;
+                    s_val = h * res[0]; v_val = (h * omega / phi_rad) * res[1]; a_val = (h * omega * omega / (phi_rad * phi_rad)) * res[2];
+                } else if (deg <= phi + phis) { s_val = h; v_val = 0; a_val = 0;
+                } else if (deg <= phi + phis + phip) {
+                    let res = lawRet((deg - phi - phis) / phip), phip_rad = phip * Math.PI / 180;
+                    s_val = h * res[0]; v_val = (h * omega / phip_rad) * res[1]; a_val = (h * omega * omega / (phip_rad * phip_rad)) * res[2];
+                } else { s_val = 0; v_val = 0; a_val = 0; }
+
+                data.s.push(s_val); data.v.push(v_val); data.a.push(a_val);
+                data.maxV = Math.max(data.maxV, Math.abs(v_val)); data.maxA = Math.max(data.maxA, Math.abs(a_val));
+
+                let s_total = s0 + s_val, xt, yt;
+                if (dir === 1) { xt = e * Math.cos(rad) + s_total * Math.sin(rad); yt = -e * Math.sin(rad) + s_total * Math.cos(rad); } 
+                else { xt = e * Math.cos(rad) - s_total * Math.sin(rad); yt = e * Math.sin(rad) + s_total * Math.cos(rad); }
+                data.xt.push(xt); data.yt.push(yt);
+            }
+
+            for (let i = 0; i <= N; i++) {
+                let prev = i === 0 ? N - 1 : i - 1, next = i === N ? 1 : i + 1;
+                let dx = data.xt[next] - data.xt[prev], dy = data.yt[next] - data.yt[prev];
+                let L = Math.hypot(dx, dy) || 1, nx, ny;
+                if (dir === 1) { nx = dy / L; ny = -dx / L; } else { nx = -dy / L; ny = dx / L; }
+                data.xa.push(data.xt[i] + rr * nx); data.ya.push(data.yt[i] + rr * ny);
+            }
+
+            window.lastData = data; drawCam(data); updateCharts(data);
+        }
+
+        // Canvas 绘图
+        function drawCam(data) {
+            const rect = camCanvas.parentElement.getBoundingClientRect();
+            camCanvas.width = rect.width; camCanvas.height = rect.height;
+            const w = camCanvas.width, h = camCanvas.height; ctx.clearRect(0, 0, w, h);
+            let maxRadius = Math.sqrt(Math.pow(data.s0 + Math.max(...data.s), 2) + data.e * data.e) + data.rr + 20;
+            let scale = Math.min(w, h) / 2 / maxRadius;
+
+            ctx.save(); ctx.translate(w / 2, h / 2); ctx.scale(scale, -scale);
+            ctx.beginPath(); ctx.moveTo(-maxRadius, 0); ctx.lineTo(maxRadius, 0); ctx.moveTo(0, -maxRadius); ctx.lineTo(0, maxRadius);
+            ctx.strokeStyle = '#e5e7eb'; ctx.lineWidth = 1 / scale; ctx.stroke();
+
+            ctx.beginPath(); ctx.arc(0, 0, data.r0, 0, 2 * Math.PI); ctx.strokeStyle = '#9ca3af'; ctx.setLineDash([5 / scale, 5 / scale]); ctx.lineWidth = 1.5 / scale; ctx.stroke();
+            ctx.beginPath(); ctx.arc(0, 0, Math.abs(data.e), 0, 2 * Math.PI); ctx.stroke(); ctx.setLineDash([]);
+
+            ctx.beginPath(); ctx.moveTo(data.xt[0], data.yt[0]); for (let i = 1; i < data.xt.length; i++) ctx.lineTo(data.xt[i], data.yt[i]);
+            ctx.strokeStyle = '#3b82f6'; ctx.lineWidth = 2 / scale; ctx.stroke();
+
+            ctx.beginPath(); ctx.moveTo(data.xa[0], data.ya[0]); for (let i = 1; i < data.xa.length; i++) ctx.lineTo(data.xa[i], data.ya[i]);
+            ctx.strokeStyle = '#111827'; ctx.lineWidth = 2.5 / scale; ctx.stroke();
+
+            let rollX = data.e, rollY = data.s0;
+            ctx.beginPath(); ctx.arc(rollX, rollY, data.rr, 0, 2 * Math.PI); ctx.fillStyle = 'rgba(239, 68, 68, 0.3)'; ctx.fill();
+            ctx.strokeStyle = '#ef4444'; ctx.lineWidth = 1.5 / scale; ctx.stroke();
+            ctx.beginPath(); ctx.moveTo(rollX, rollY); ctx.lineTo(rollX, maxRadius * 0.9); ctx.setLineDash([8 / scale, 4 / scale, 2 / scale, 4 / scale]); ctx.stroke(); ctx.setLineDash([]);
+
+            ctx.beginPath(); let arrowR = data.r0 * 0.5, startAngle = Math.PI / 4, endAngle = startAngle + (data.dir === 1 ? 1 : -1) * Math.PI / 2;
+            ctx.arc(0, 0, arrowR, startAngle, endAngle, data.dir === -1); ctx.strokeStyle = '#ef4444'; ctx.lineWidth = 3 / scale; ctx.stroke();
+            let headLen = 10 / scale, headAngle = endAngle, arrowX = arrowR * Math.cos(headAngle), arrowY = arrowR * Math.sin(headAngle);
+            ctx.beginPath(); ctx.moveTo(arrowX, arrowY);
+            if (data.dir === 1) { ctx.lineTo(arrowX - headLen*Math.cos(headAngle-0.5), arrowY - headLen*Math.sin(headAngle-0.5)); ctx.moveTo(arrowX, arrowY); ctx.lineTo(arrowX - headLen*Math.cos(headAngle+0.5), arrowY - headLen*Math.sin(headAngle+0.5)); } 
+            else { ctx.lineTo(arrowX + headLen*Math.cos(headAngle-0.5), arrowY + headLen*Math.sin(headAngle-0.5)); ctx.moveTo(arrowX, arrowY); ctx.lineTo(arrowX + headLen*Math.cos(headAngle+0.5), arrowY + headLen*Math.sin(headAngle+0.5)); }
+            ctx.stroke(); ctx.restore();
+        }
+
+        // Chart.js
+        function updateCharts(data) {
+            const commonOpts = { responsive: true, maintainAspectRatio: false, plugins: { legend: { display: false } }, scales: { x: { title: { display: true, text: '转角 δ (°)' }, ticks: { maxTicksLimit: 12 } } }, elements: { point: { radius: 0 } } };
+            if (chartSInstance) chartSInstance.destroy(); chartSInstance = new Chart(document.getElementById('chartS').getContext('2d'), { type: 'line', data: { labels: data.deltaDeg, datasets: [{ label: '位移 s', data: data.s, borderColor: '#3b82f6', borderWidth: 2, tension: 0.1 }] }, options: { ...commonOpts, plugins: { title: { display: true, text: '位移曲线' } } } });
+            if (chartVInstance) chartVInstance.destroy(); chartVInstance = new Chart(document.getElementById('chartV').getContext('2d'), { type: 'line', data: { labels: data.deltaDeg, datasets: [{ label: '速度 v', data: data.v, borderColor: '#10b981', borderWidth: 2, tension: 0.1 }] }, options: { ...commonOpts, plugins: { title: { display: true, text: '速度曲线' } } } });
+            if (chartAInstance) chartAInstance.destroy(); chartAInstance = new Chart(document.getElementById('chartA').getContext('2d'), { type: 'line', data: { labels: data.deltaDeg, datasets: [{ label: '加速度 a', data: data.a, borderColor: '#ef4444', borderWidth: 2, tension: 0.1 }] }, options: { ...commonOpts, plugins: { title: { display: true, text: '加速度曲线' } } } });
+        }
+
+        // --- Gemini API 封装 ---
+        async function fetchGemini(url, payload, maxRetries = 5) {
+            let delay = 1000;
+            for (let i = 0; i < maxRetries; i++) {
+                try {
+                    const response = await fetch(url, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(payload) });
+                    if (!response.ok) throw new Error(`HTTP ${response.status}`);
+                    return await response.json();
+                } catch (e) {
+                    if (i === maxRetries - 1) throw e;
+                    await new Promise(r => setTimeout(r, delay)); delay *= 2;
+                }
+            }
+        }
+
+        // ✨ 1. 智能参数推荐 (JSON)
+        async function handleAiRecommend() {
+            const scenario = aiScenarioInput.value.trim();
+            if(!scenario) return alert("请先输入设备应用场景！");
+
+            btnAiGenerate.innerHTML = '<span class="loader border-t-white mr-2"></span> 分析中...'; btnAiGenerate.disabled = true; aiRecommendResult.classList.add('hidden');
+
+            const promptText = `设计一个直动偏置滚子从动件盘形凸轮机构，场景：“${scenario}”。推荐一组合理的几何和运动参数。
+            要求：1. r0 > e。2. phi + phis + phip <= 360。3. lawRise, lawReturn 从 "harmonic", "cycloidal", "poly345", "constant" 选。高速场景建议 cycloidal 或 poly345。`;
+
+            const payload = {
+                contents: [{ parts: [{ text: promptText }] }],
+                generationConfig: {
+                    responseMimeType: "application/json",
+                    responseSchema: {
+                        type: "OBJECT",
+                        properties: {
+                            r0: { type: "NUMBER" }, rr: { type: "NUMBER" }, e: { type: "NUMBER" }, h: { type: "NUMBER" }, omega: { type: "NUMBER" },
+                            phi: { type: "NUMBER" }, phis: { type: "NUMBER" }, phip: { type: "NUMBER" }, lawRise: { type: "STRING" }, lawReturn: { type: "STRING" }, reason: { type: "STRING", description: "中文推荐理由，约50字" }
+                        },
+                        required: ["r0", "rr", "e", "h", "omega", "phi", "phis", "phip", "lawRise", "lawReturn", "reason"]
+                    }
+                }
+            };
+
+            try {
+                const data = await fetchGemini(textModelUrl, payload);
+                const rec = JSON.parse(data.candidates[0].content.parts[0].text);
+                inputs.r0.value = rec.r0; inputs.rr.value = rec.rr; inputs.e.value = rec.e; inputs.h.value = rec.h; inputs.omega.value = rec.omega;
+                inputs.phi.value = rec.phi; inputs.phis.value = rec.phis; inputs.phip.value = rec.phip; inputs.lawRise.value = rec.lawRise; inputs.lawReturn.value = rec.lawReturn;
+                updatePhips(); calculateAndRender();
+                aiRecommendResult.innerHTML = `<span class="font-bold text-green-600">✅ 参数已应用。</span><br><strong>推荐理由：</strong>${rec.reason}`;
+                aiRecommendResult.classList.remove('hidden');
+            } catch(e) {
+                aiRecommendResult.innerHTML = `<span class="text-red-500">❌ 失败：${e.message}</span>`; aiRecommendResult.classList.remove('hidden');
+            } finally { btnAiGenerate.innerHTML = '✨ 智能推荐'; btnAiGenerate.disabled = false; }
+        }
+
+        // ✨ 2. 工程分析评估 (Text)
+        async function handleAiEvaluate() {
+            if(!window.lastData) return;
+            btnAiEvaluate.innerHTML = '<span class="loader border-t-white mr-2"></span> 生成报告中...'; btnAiEvaluate.disabled = true; aiEvalContainer.classList.add('hidden'); ttsAudioPlayer.pause();
+
+            const d = window.lastData, lawR_name = motionLaws[inputs.lawRise.value].name, lawRet_name = motionLaws[inputs.lawReturn.value].name;
+            const promptText = `正在设计直动偏置滚子从动件盘形凸轮。几何：基圆${d.r0}mm，滚子${d.rr}mm，偏置${d.e}mm，行程${inputs.h.value}mm。
+            运动：角速度${inputs.omega.value} rad/s。推程“${lawR_name}”，回程“${lawRet_name}”。
+            最大速度${d.maxV.toFixed(2)} mm/s，最大加速度${d.maxA.toFixed(2)} mm/s²。
+            作为传动工程师，写一篇150字左右的中文技术评估报告。指出冲击风险、磨损影响及改进建议。不要使用Markdown加粗，直接输出纯文本。`;
+
+            try {
+                const data = await fetchGemini(textModelUrl, { contents: [{ parts: [{ text: promptText }] }] });
+                aiEvaluateResult.innerText = data.candidates[0].content.parts[0].text;
+                aiEvalContainer.classList.remove('hidden');
+            } catch(e) {
+                aiEvaluateResult.innerHTML = `<span class="text-red-500">❌ 评估失败：${e.message}</span>`; aiEvalContainer.classList.remove('hidden');
+            } finally { btnAiEvaluate.innerHTML = '✨ 一键评估当前设计方案'; btnAiEvaluate.disabled = false; }
+        }
+
+        // ✨ 3. 语音播报 TTS 功能 (Audio)
+        function pcmToWav(pcmData, sampleRate = 24000) {
+            const byteCharacters = atob(pcmData);
+            const byteArray = new Uint8Array(byteCharacters.length);
+            for (let i = 0; i < byteCharacters.length; i++) byteArray[i] = byteCharacters.charCodeAt(i);
+            const buffer = byteArray.buffer;
+            const wavBuffer = new ArrayBuffer(44 + buffer.byteLength);
+            const view = new DataView(wavBuffer);
+            
+            const writeStr = (offset, string) => { for (let i = 0; i < string.length; i++) view.setUint8(offset + i, string.charCodeAt(i)); };
+            writeStr(0, 'RIFF'); view.setUint32(4, 36 + buffer.byteLength, true); writeStr(8, 'WAVE'); writeStr(12, 'fmt ');
+            view.setUint32(16, 16, true); view.setUint16(20, 1, true); view.setUint16(22, 1, true); view.setUint32(24, sampleRate, true);
+            view.setUint32(28, sampleRate * 2, true); view.setUint16(32, 2, true); view.setUint16(34, 16, true);
+            writeStr(36, 'data'); view.setUint32(40, buffer.byteLength, true);
+            new Uint8Array(wavBuffer, 44).set(new Uint8Array(buffer));
+            return new Blob([wavBuffer], { type: 'audio/wav' });
+        }
+
+        async function handleTTSPlay() {
+            const textToRead = aiEvaluateResult.innerText.trim();
+            if(!textToRead || textToRead.includes('评估失败')) return;
+
+            // 如果正在播放，则暂停
+            if (!ttsAudioPlayer.paused) {
+                ttsAudioPlayer.pause();
+                btnTtsPlay.innerHTML = `<span>🗣️ 继续播报</span>`;
+                return;
+            }
+
+            // 如果已经加载了音频，直接播放
+            if (ttsAudioPlayer.src) {
+                ttsAudioPlayer.play();
+                btnTtsPlay.innerHTML = `<span>⏸️ 暂停播报</span>`;
+                return;
+            }
+
+            btnTtsPlay.innerHTML = `<span class="loader-small border-t-indigo-600 mr-1"></span> 准备中...`; btnTtsPlay.disabled = true;
+
+            const payload = {
+                contents: [{ parts: [{ text: "语气要专业且自信。用中文朗读以下评估：" + textToRead }] }],
+                generationConfig: {
+                    responseModalities: ["AUDIO"],
+                    speechConfig: { voiceConfig: { prebuiltVoiceConfig: { voiceName: "Aoede" } } }
+                },
+                model: "gemini-2.5-flash-preview-tts"
+            };
+
+            try {
+                const data = await fetchGemini(ttsModelUrl, payload);
+                const pcmBase64 = data.candidates?.[0]?.content?.parts?.[0]?.inlineData?.data;
+                if(!pcmBase64) throw new Error("没有获取到音频数据");
+                
+                const wavBlob = pcmToWav(pcmBase64);
+                ttsAudioPlayer.src = URL.createObjectURL(wavBlob);
+                ttsAudioPlayer.onended = () => { btnTtsPlay.innerHTML = `<span>🗣️ 重新播报</span>`; };
+                
+                await ttsAudioPlayer.play();
+                btnTtsPlay.innerHTML = `<span>⏸️ 暂停播报</span>`;
+
+            } catch (e) {
+                console.error("TTS 错误:", e);
+                alert("语音生成失败，请重试。");
+                btnTtsPlay.innerHTML = `<span>🗣️ 语音播报</span>`;
+            } finally {
+                btnTtsPlay.disabled = false;
+            }
+        }
+
+        // ✨ 4. 制造工艺生成 (Markdown Format)
+        async function handleAiManufacture() {
+            if(!window.lastData) return;
+            btnAiManufacture.innerHTML = '<span class="loader border-t-white mr-2"></span> 正在规划工艺...'; btnAiManufacture.disabled = true; aiManufactureResult.classList.add('hidden');
+
+            const d = window.lastData;
+            const promptText = `设计一个直动偏置滚子从动件盘形凸轮机构。基圆${d.r0}mm，行程${inputs.h.value}mm，工作转速${inputs.omega.value}rad/s。
+            请作为高级制造工程师，给出以下方面的建议：
+            1. 凸轮材料选择（如 40Cr, 20CrMnTi等，说明理由）
+            2. 推荐的热处理工艺（淬火硬度要求 HRC）
+            3. 加工方法与粗糙度要求（如：数控铣削，磨削轮廓）
+            排版要求：使用 HTML 标签（<b>, <ul>, <li> 等）排版，使其在网页端直接好看。内容精简干练，不要多余废话。`;
+
+            try {
+                const data = await fetchGemini(textModelUrl, { contents: [{ parts: [{ text: promptText }] }] });
+                aiManufactureResult.innerHTML = data.candidates[0].content.parts[0].text.replace(/```html/g, '').replace(/```/g, '');
+                aiManufactureResult.classList.remove('hidden');
+            } catch(e) {
+                aiManufactureResult.innerHTML = `<span class="text-red-500">❌ 工艺规划失败：${e.message}</span>`; aiManufactureResult.classList.remove('hidden');
+            } finally { btnAiManufacture.innerHTML = '✨ 生成工艺卡片'; btnAiManufacture.disabled = false; }
+        }
+
+        window.onload = init;
+    </script>
+</body>
+</html>
